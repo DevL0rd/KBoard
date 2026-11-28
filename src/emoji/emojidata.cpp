@@ -125,7 +125,7 @@ void EmojiData::parseKaomoji(const QJsonObject &root)
     for (const auto &value : root.value("categories"_L1).toArray()) {
         const QJsonObject category = value.toObject();
         const auto categoryIndex = int(m_kaomojiCategories.size());
-        m_kaomojiCategories.append({category.value("id"_L1).toString(), category.value("name"_L1).toString(), {}});
+        m_kaomojiCategories.append(EmojiCategory{category.value("id"_L1).toString(), category.value("name"_L1).toString(), {}});
         for (const auto &item : category.value("items"_L1).toArray()) {
             const QJsonArray pair = item.toArray();
             m_kaomoji.append({pair.at(0).toString(), emojiWords(pair.at(1).toString()), categoryIndex});
