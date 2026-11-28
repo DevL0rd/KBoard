@@ -62,6 +62,7 @@ fi
 
 if want install; then
     step "install and uninstall (throwaway HOME)"
+    tests/install/update-notifications.sh
     KBOARD_BUILD_DIR="$(realpath -m "${BUILD_DIR}-install")" tools/test-install.sh
 fi
 
