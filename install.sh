@@ -38,6 +38,8 @@ if ! flock -n 9; then
     exit 1
 fi
 
+$SYSTEM_UPDATE && exec > >(tee "$UPDATE_LOG") 2>&1
+
 PREFIX="$HOME/.local"
 BIN_DIR="$PREFIX/bin"
 BUILD_DIR="${KBOARD_BUILD_DIR:-$REPO_DIR/build}"
@@ -79,7 +81,10 @@ record_outcome() {
     local status=$?
     [[ -n ${PLASMOID_STAGE:-} ]] && rm -rf "$PLASMOID_STAGE"
     if (( status != 0 )); then
-        $SYSTEM_UPDATE && printf '%s\n' "$REVISION" >"$UPDATE_FAILED"
+        if $SYSTEM_UPDATE; then
+            printf '%s\n' "$REVISION" >"$UPDATE_FAILED"
+            notify_update_failed "$REPO_DIR"
+        fi
     else
         rm -f "$UPDATE_FAILED"
     fi
@@ -89,6 +94,7 @@ trap record_outcome EXIT
 
 if $SYSTEM_UPDATE && [[ -f $UPDATE_FAILED && "$(<"$UPDATE_FAILED")" == "$REVISION" ]]; then
     echo "Last update failed for these inputs, skipping; run ./install.sh to retry."
+    notify_update_skipped "$REPO_DIR"
     trap - EXIT
     exit 0
 fi

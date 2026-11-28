@@ -8,6 +8,7 @@ UPDATE_STATE_DIR="/var/lib/$UPDATE_ID"
 UPDATE_STATE_HOME="$HOME/.local/state/$UPDATE_ID"
 UPDATE_PENDING="$UPDATE_STATE_HOME/update-pending"
 UPDATE_FAILED="$UPDATE_STATE_HOME/update-failed"
+UPDATE_LOG="$UPDATE_STATE_HOME/update.log"
 UPDATE_LOGIN_UNIT="$UPDATE_ID-login-update.service"
 UPDATE_SOURCE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/$UPDATE_ID/source"
 UPDATE_GIT_ENV=(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= "GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ConnectTimeout=15")
@@ -56,7 +57,7 @@ system_fingerprint() {
         return 0
     fi
     update_package_versions
-    for module in Qt6Core Qt6WaylandClient whisper parakeet ggml; do
+    for module in Qt6Core Qt6WaylandClient KF6CoreAddons KF6WindowSystem whisper parakeet ggml; do
         printf '%s=%s\n' "$module" "$(pkg-config --modversion "$module" 2>/dev/null || echo none)"
     done
 }
@@ -242,8 +243,28 @@ pull_checkout() {
     printf '%s: updated to %s\n' "$UPDATE_ID" "$("$@" rev-parse --short HEAD)"
 }
 
+send_notification() {
+    local title=$1 body=$2 icon=$3 hints=$4 timeout=$5 error
+    if ! error=$(gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+        --method org.freedesktop.Notifications.Notify "$UPDATE_TITLE" 0 "$icon" "$title" "$body" '[]' "$hints" "$timeout" 2>&1 >/dev/null); then
+        printf '%s: could not send the "%s" desktop notification: %s\n' "$UPDATE_ID" "$title" "$error" >&2
+    fi
+    return 0
+}
+
 notify_updated() {
     rm -f "$UPDATE_PENDING"
-    gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
-        --method org.freedesktop.Notifications.Notify "$UPDATE_TITLE" 0 system-software-update "$UPDATE_TITLE updated" "$1" '[]' '{}' 10000 >/dev/null 2>&1 || true
+    send_notification "$UPDATE_TITLE updated" "$1" system-software-update '{}' 10000
+}
+
+notify_update_failed() {
+    send_notification "$UPDATE_TITLE rebuild failed" \
+        "The automatic rebuild after a system update failed, so $UPDATE_TITLE may be broken. Read the log in $UPDATE_LOG, then run ./install.sh in $1 to retry." \
+        dialog-error "{'urgency': <byte 2>}" 0
+}
+
+notify_update_skipped() {
+    send_notification "$UPDATE_TITLE rebuild skipped" \
+        "The last automatic rebuild failed for the current system and sources, so it was not tried again and $UPDATE_TITLE may be broken. Read the log in $UPDATE_LOG, then run ./install.sh in $1 to retry." \
+        dialog-error "{'urgency': <byte 2>}" 0
 }
